@@ -1,0 +1,31 @@
+
+<table>
+    <thead>
+        <tr>
+            <th>Ticket Number</th>
+            <th>Name</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Created At</th>
+            <th>Account Name</th>
+            <th>Actions </th>
+        </tr>
+    </thead>
+    <tbody>
+        @for (ticket of cases; track ticket.id) {
+            <tr>
+                <td>{{ ticket.number }}</td>
+                <td>{{ ticket.name }}</td>
+                <td>{{ ticket.priority }}</td>
+                <td>{{ ticket.status }}</td>
+                <td>{{ ticket.createdAt }}</td>
+                <td>{{ ticket.accountName }}</td>
+                <td>
+                    <app-retriage-button [ticketId]="ticket.id"></app-retriage-button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+
