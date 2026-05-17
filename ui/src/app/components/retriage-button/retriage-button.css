@@ -1,0 +1,22 @@
+button {
+  background: #1b2838;
+  color: #c7d5e0;
+  border: none;
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.5px;
+  transition: background 0.2s;
+}
+
+button:hover:not(:disabled) {
+  background: #2a475e;
+}
+
+button:disabled {
+  background: #4a5568;
+  color: #8a9bb0;
+  cursor: not-allowed;
+}
