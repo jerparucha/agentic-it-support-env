@@ -11,6 +11,12 @@ import { CaseService } from '../../services/case-service';
 export class TicketTable implements OnInit {
 
   cases: any[] = [];
+  results: Record<string, string> = {};
+
+  onRetriageResult(ticketId: string, message: string) {
+    this.results[ticketId] = message;
+  }
+
 
   constructor(private caseService: CaseService, private changeDetectorRef: ChangeDetectorRef) {}
   

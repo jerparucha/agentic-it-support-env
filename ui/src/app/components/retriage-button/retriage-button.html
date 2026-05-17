@@ -1,1 +1,3 @@
-<button (click)="onRetriage()">Retriage</button>
+<button (click)="onRetriage()" [disabled]="loading">
+    {{ loading ? 'Retriaging...' : 'Retriage' }}
+</button>
