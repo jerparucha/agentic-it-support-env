@@ -12,13 +12,18 @@ export class RetriageButton {
   @Input() ticketId: string = '';
   constructor(private retriageWebhook: RetriageWebhook) {}
 
+  loading = false;
+
   onRetriage() {
+    this.loading = true;
     this.retriageWebhook.postRetriage(this.ticketId).subscribe({
       next: response => {
         console.log('Retriage successful', response);
+        this.loading = false;
       },
       error: error => {
         console.error('Retriage failed', error);
+        this.loading = false;
       }
     });
   }
