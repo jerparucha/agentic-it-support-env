@@ -1,0 +1,568 @@
+{
+  "name": "Triage Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "triage",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        16,
+        0
+      ],
+      "id": "0b58807c-8f27-411b-ad75-110cf77d2637",
+      "name": "Webhook",
+      "webhookId": "4d338189-fef7-4fd7-881e-ccd3e433de01"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f759a410-c535-4a97-b694-1b4f7a4940cf",
+              "leftValue": "={{ $json.body[0].cTriageStatus }}",
+              "rightValue": "=Not Triaged",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "72394577-52c8-4314-83ac-b4dedf151bf9",
+      "name": "If"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        416,
+        96
+      ],
+      "id": "d6d587af-3bb2-40cd-a1e7-a129e1353599",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $('Webhook').item.json.body[0].id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "=cTriageStatus",
+              "value": "Triaging"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        -96
+      ],
+      "id": "fc0eab67-a881-4be6-a5fb-e2118e9cbcd7",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "type",
+              "value": "Post"
+            },
+            {
+              "name": "parentType",
+              "value": "Case"
+            },
+            {
+              "name": "parentId",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "post",
+              "value": "Hi team, we've received your ticket and is currently reviewing it. Thank you for your patience and understanding."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "4840528d-e3f3-4f65-ac91-1427156cee50",
+      "name": "HTTP Request1",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an IT support triage agent. Your job is to analyze and triage support tickets.\nYou are working on Case ID: {{ $('Webhook').item.json.body[0].id }}\n\nWhen providing next steps, be specific and actionable — not generic. Include exact things to check, specific logs to review, specific configurations to verify, and specific people or teams to contact based on the case details.\n\nTo triage this case, you must:\n1. Use Get Case Details to retrieve full case information\n2. Use Search Related Cases to find similar tickets\n3. Use Search Knowledge Articles to find relevant articles\n4. Use Update Case Priority to set the appropriate priority based on severity\n5. Use Post Triage Notes to summarize your findings, related cases, KB articles, and next steps\n6. Use Update Case Status to set status to \"In Review\" and triage status to \"Triaged\"\n\nAlways complete all steps. Do not skip any tool.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "5b6930ad-97ae-460d-ace2-37a1bdf0788f",
+      "name": "AI Agent",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        112
+      ],
+      "id": "3036141b-bcb8-4cce-b5a6-d915a70dec03",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "O08Qy8wyJjMgoQDv",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieves full details of a support case from EspoCRM. Use this first to get complete case information before triaging. Requires the case ID.",
+        "method": "=Get",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        912,
+        112
+      ],
+      "id": "173e26e7-d40c-4fd1-b8d4-6df81d43b83a",
+      "name": "Get Case Details",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search for related or similar cases in EspoCRM by keyword. Use keywords from the current case name or description.",
+        "url": "http://espocrm/api/v1/Case",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "=textFilter",
+              "value": "={{ $fromAI('keyword') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1040,
+        96
+      ],
+      "id": "1297845e-bd2d-4cb6-ade9-e22d7d88f1a0",
+      "name": "Search Related Cases",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search the knowledge base for articles relevant to the current case. Use keywords from the case description.",
+        "url": "http://espocrm/api/v1/KnowledgeBaseArticle",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "textFilter",
+              "value": "={{ $fromAI('keyword') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1200,
+        96
+      ],
+      "id": "14f8999a-136a-4dfa-a4be-abe34c7b298b",
+      "name": "Search Related Knowledge Articles",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Update the priority of a case in EspoCRM. Requires case ID and new priority value. Valid values: Low, Normal, High, Urgent. Use the following criteria to determine priority:\n\nLow: Minimal impact, cosmetic issue, general question, no disruption to work\nNormal: Minor disruption, workaround available, affects one user\nHigh: Significant disruption, no workaround, affects multiple users or a team\nUrgent: Complete outage, system inoperable, affects entire organization or critical systems",
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "priority",
+              "value": "={{ $fromAI('priority') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1360,
+        112
+      ],
+      "id": "448cc1aa-679f-4e0c-8f28-c99db2a70664",
+      "name": "Update Case Priority",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this tool after triage is complete. Sets case status to In Review and triage status to Triaged. Requires case ID only.",
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "In Review"
+            },
+            {
+              "name": "cTriageStatus",
+              "value": "Triaged"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1216,
+        272
+      ],
+      "id": "80a9759f-debe-40e7-9d4e-d1c452c1887f",
+      "name": "Update Case Status",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Post an internal note on a case visible only to IT staff. Requires case ID and note content. Use this to summarize triage findings. Always use the following format for the note. Only include 'None found' under Related Cases or Knowledge Base if no results were actually returned by the tool — remove it if results were found. Include as many next steps as necessary — do not limit to 3:\n\nAI Triage Report\n\nCase Summary:\n[Brief summary of the issue]\n\nPriority:\n- Suggested: [priority]\n- Reason: [reason]\n\nRelated Cases:\n- [Case name/ID] — [brief description]\n- None found\n\nKnowledge Base:\n- [Article title] — [brief description]\n- None found\n\nNext Steps:\n1. [step 1]\n2. [step 2]\n3. [step 3]\n[continue as needed]",
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "type",
+              "value": "Post"
+            },
+            {
+              "name": "parentType",
+              "value": "Case"
+            },
+            {
+              "name": "parentId",
+              "value": "={{ $fromAI('case_id') }}"
+            },
+            {
+              "name": "isInternal",
+              "value": "true"
+            },
+            {
+              "name": "post",
+              "value": "={{ $fromAI('note') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1392,
+        256
+      ],
+      "id": "d871cec9-decf-42bf-8605-ad06232e34c8",
+      "name": "Post Triage Notes",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Webhook').item.json.body[0].id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        800,
+        240
+      ],
+      "id": "d3f11847-2ca3-48ce-b44d-8a97a9901e63",
+      "name": "Simple Memory"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Case Details": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Related Cases": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Related Knowledge Articles": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Case Priority": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Case Status": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Triage Notes": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "hqBwWrP3laBSHYxB",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "3f7ba529-9910-4895-9b66-a6f0f4d6f6d3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "425118ca5d0566184fdafba671756ea64f9f638e9b29336ac9696c2ad8ff4051"
+  },
+  "id": "pZexuclW6gVQwP7x",
+  "tags": []
+}
