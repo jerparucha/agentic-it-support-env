@@ -1,0 +1,161 @@
+{
+  "name": "Triage Agent - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "be59112d-4ca3-4009-a64d-726574b45ca9",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "url": "=http://n8n:5678/api/v1/executions/{{ $json.execution.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "includeData", "value": "true" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [192, 0],
+      "id": "7ef013ad-f6a5-4e9d-8881-8c687375fe18",
+      "name": "GET Execution Details",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "7k0kub2NkP1MTomH",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.data.resultData.runData['When Executed by Another Workflow'][0].data.main[0][0].json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [416, 0],
+      "id": "3b2bb6b3-6952-457f-85b5-044edc9fa95e",
+      "name": "GET Case Details1",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "cTriageStatus", "value": "Triage Failed" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [640, 0],
+      "id": "cc0f0b96-f2e1-4712-93eb-0a94061998d5",
+      "name": "Change Status to Triaged Failed",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $json.id }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "=Automated triage failed — please triage manually. ***Error: {{ $('Error Trigger').item.json.execution.error.messages[0] }}***" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [880, 0],
+      "id": "bd417ce0-b3ec-4879-a766-daa4c25136e0",
+      "name": "POST Internal Note",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=Case Number: {{ $('GET Case Details1').item.json.number }}\nWorkflow: {{ $('Error Trigger').item.json.workflow.name }}\nExecution ID: {{ $('Error Trigger').item.json.execution.id }}\nExecution URL: {{ $('Error Trigger').item.json.execution.url }}\nLast Node: {{ $('Error Trigger').item.json.execution.lastNodeExecuted }}\nError: {{ $('Error Trigger').item.json.execution.error.message }}",
+              "title": "Triage Failed"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [1104, 0],
+      "id": "08475760-087c-43ce-8c08-3feab39c3c45",
+      "name": "Notify",
+      "webhookId": "f4a473cb-2ad2-4b81-a44c-7bb1c0a2f042",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "qnlCF7zk4NMoHPHS",
+          "name": "Discord Bot account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "GET Execution Details", "type": "main", "index": 0 }]]
+    },
+    "GET Execution Details": {
+      "main": [[{ "node": "GET Case Details1", "type": "main", "index": 0 }]]
+    },
+    "GET Case Details1": {
+      "main": [[{ "node": "Change Status to Triaged Failed", "type": "main", "index": 0 }]]
+    },
+    "Change Status to Triaged Failed": {
+      "main": [[{ "node": "POST Internal Note", "type": "main", "index": 0 }]]
+    },
+    "POST Internal Note": {
+      "main": [[{ "node": "Notify", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
