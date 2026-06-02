@@ -80,7 +80,7 @@ SLA Agent (worker, one case per execution)
 - Send Internal Message: POST `/Note`, isInternal `true`, parentId trigger id, post `{{ $('AI Agent').item.json.output }}`
 - Send Customer Message: POST `/Note`, isInternal `false`, parentId trigger id, post `{{ $('AI Agent').item.json.output }}`
 - Discord (breach only): content `@everyone`, embed (case #, name, priority, the internal note, case link)
-- Memory: Simple Memory keyed on case id
+- (No memory node — one-shot per-case execution; memory adds nothing)
 
 ## 7. Error handling & retries (TO BUILD)
 

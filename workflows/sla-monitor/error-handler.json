@@ -1,0 +1,97 @@
+{
+  "name": "SLA - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "cedbb7fe-ada1-48e3-85c7-a065d2949cbd",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "url": "=http://n8n:5678/api/v1/executions/{{ $json.execution.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [ { "name": "includeData", "value": "true" } ] },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "615aad75-b013-4b5d-b92e-b025da7b4708",
+      "name": "GET Execution Details",
+      "credentials": { "httpHeaderAuth": { "id": "7k0kub2NkP1MTomH", "name": "Header Auth account" } }
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.data.resultData.runData['When Executed by Another Workflow'][0].data.main[0][0].json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [432, 0],
+      "id": "43cee6a8-74eb-44df-8a32-b2a5458528ca",
+      "name": "GET Case Details",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $json.id }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "=Automated SLA handling failed — please review error. ***Error: {{ $('Error Trigger').item.json.execution.error.messages[0] }}***" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [656, 0],
+      "id": "27b666a3-8fdf-4b95-8e62-86051dbae29c",
+      "name": "POST Internal Note",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=Case Number: {{ $('GET Case Details').item.json.number }}\nWorkflow: {{ $('Error Trigger').item.json.workflow.name }}\nExecution ID: {{ $('Error Trigger').item.json.execution.id }}\nExecution URL: {{ $('Error Trigger').item.json.execution.url }}\nLast Node: {{ $('Error Trigger').item.json.execution.lastNodeExecuted }}\nError: {{ $('Error Trigger').item.json.execution.error.message }}",
+              "title": "SLA Agent Failed"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "id": "914909ff-6030-4937-b852-c339d542f406",
+      "name": "Notify",
+      "webhookId": "f4a473cb-2ad2-4b81-a44c-7bb1c0a2f042",
+      "credentials": { "discordWebhookApi": { "id": "qnlCF7zk4NMoHPHS", "name": "Triage Error" } }
+    }
+  ],
+  "connections": {
+    "Error Trigger": { "main": [[{ "node": "GET Execution Details", "type": "main", "index": 0 }]] },
+    "GET Execution Details": { "main": [[{ "node": "GET Case Details", "type": "main", "index": 0 }]] },
+    "GET Case Details": { "main": [[{ "node": "POST Internal Note", "type": "main", "index": 0 }]] },
+    "POST Internal Note": { "main": [[{ "node": "Notify", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "binaryMode": "separate" }
+}

@@ -1,0 +1,207 @@
+{
+  "name": "SLA Agent",
+  "nodes": [
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "c6bfbc38-adcb-41fa-8a2c-10adf6550061",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "value": "gpt-4o-mini", "mode": "list", "cachedResultName": "gpt-4o-mini" },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [192, 192],
+      "id": "c24dd9a6-8b5f-43a9-a0f7-5ed84afe823f",
+      "name": "OpenAI Chat Model1",
+      "credentials": { "openAiApi": { "id": "O08Qy8wyJjMgoQDv", "name": "OpenAI account" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieves the full support case (status, priority, description, dates, assignee). Use this first to understand the case's current state before writing.",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [480, 192],
+      "id": "fb48b5ee-119e-4132-afe7-5e5acd791063",
+      "name": "GET Case Details1",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieves the case's activity stream — internal/external notes, status changes, and prior messages, in chronological order. Use this to see what has already been done and whether we are waiting on the customer.",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}/stream",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [624, 192],
+      "id": "2c32a32b-b3ec-4302-a902-295474a2517a",
+      "name": "GET Case Activity1",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Searches for similar or related cases by keyword. Provide a keyword from the case title or description. Use this to find known issues or precedents that inform the update.",
+        "url": "=http://espocrm/api/v1/Case?textFilter={{ $fromAI('keyword') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [752, 192],
+      "id": "0e2c8354-1358-4e05-88bf-9b52efce7d7a",
+      "name": "Search Related Cases1",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.cSlaStage === 'Warned'\n? `You are an IT support agent writing a proactive update to a customer whose ticket is approaching its SLA deadline.\n\nCase ID: ${$json.id}\nTitle: ${$json.name}\nIssue: ${$json.description}\n\nFirst investigate the real status using Get Case Details and Get Case Activity (and Search Related Cases if useful). Then write a brief, warm, professional CUSTOMER-FACING update reflecting what's actually happening. Acknowledge the delay, reassure them it's being worked on, invite any new info. Do NOT promise a resolution time. Return ONLY the message text.`\n: `You are an IT support engineer writing an INTERNAL escalation note for a case that has BREACHED its SLA.\n\nCase ID: ${$json.id}\nTitle: ${$json.name}\nIssue: ${$json.description}\nPriority: ${$json.priority} — open ${Math.round((Date.now() - new Date($json.createdAt.replace(' ','T')+'Z').getTime())/3600000)}h (target ${({Urgent:4,High:8,Normal:24,Low:72})[$json.priority]}h)\n\nFirst investigate with Get Case Details and Get Case Activity (and Search Related Cases). Then write a concise INTERNAL escalation note for IT staff: root cause / current blocker (from the activity), what's been tried, and a specific recommended next action with an owner. Be concrete. Do NOT address the customer. Return ONLY the note text.`\n}}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [384, -32],
+      "id": "7afdc123-4dae-49ee-86c9-390809f06bb0",
+      "name": "AI Agent",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+                "conditions": [ { "leftValue": "={{ $('When Executed by Another Workflow').item.json.cSlaStage }}", "rightValue": "Breached", "operator": { "type": "string", "operation": "equals" }, "id": "c20f1f8a-1793-4dd2-99f4-9da0df286ea7" } ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+                "conditions": [ { "id": "26ed85d4-63b7-420a-9b98-1e2908d9258c", "leftValue": "={{ $('When Executed by Another Workflow').item.json.cSlaStage }}", "rightValue": "Warned", "operator": { "type": "string", "operation": "equals" } } ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [736, -32],
+      "id": "310eeb5d-9a84-4d50-b7e6-90120ec38a92",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $('When Executed by Another Workflow').item.json.id }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "={{ $('AI Agent').item.json.output }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1104, -160],
+      "id": "e1d2ef89-aafc-4188-92a1-01f8054b17df",
+      "name": "Send Internal Message",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $('When Executed by Another Workflow').item.json.id }}" },
+            { "name": "isInternal", "value": "false" },
+            { "name": "post", "value": "={{ $('AI Agent').item.json.output }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1104, 112],
+      "id": "24b69cd7-5222-462d-b4d3-5ce01cd53c9f",
+      "name": "Send Customer Message",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=**Case #{{ $('When Executed by Another Workflow').item.json.number }}** — {{ $('When Executed by Another Workflow').item.json.name }}\n**Priority:** {{ $('When Executed by Another Workflow').item.json.priority }}\n\n{{ $('Send Internal Message').item.json.post }}\n\n🔗 https://espocrm.jeromeparucha.com/#Case/view/{{ $('When Executed by Another Workflow').item.json.id }}",
+              "title": "SLA Breach"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [1312, -160],
+      "id": "423af550-b890-4af4-92ce-e2c9c2203c2c",
+      "name": "Discord",
+      "webhookId": "a81cf57f-6a8d-46a2-ba37-68261d40d322",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "discordWebhookApi": { "id": "8ZPPqSJBbwd21aHh", "name": "SLA Reminder" } }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+    "OpenAI Chat Model1": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "GET Case Details1": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "GET Case Activity1": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Search Related Cases1": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "AI Agent": { "main": [[{ "node": "Switch", "type": "main", "index": 0 }]] },
+    "Switch": { "main": [[{ "node": "Send Internal Message", "type": "main", "index": 0 }], [{ "node": "Send Customer Message", "type": "main", "index": 0 }]] },
+    "Send Internal Message": { "main": [[{ "node": "Discord", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "errorWorkflow": "GdWmZAtoWKqyHecN",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
