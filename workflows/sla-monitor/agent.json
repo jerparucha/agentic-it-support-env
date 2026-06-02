@@ -24,6 +24,18 @@
     },
     {
       "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [336, 192],
+      "id": "6e7b5e9b-0768-4724-a5d5-fc2a700d3826",
+      "name": "Simple Memory1"
+    },
+    {
+      "parameters": {
         "toolDescription": "Retrieves the full support case (status, priority, description, dates, assignee). Use this first to understand the case's current state before writing.",
         "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
         "authentication": "genericCredentialType",
@@ -191,6 +203,7 @@
   "connections": {
     "When Executed by Another Workflow": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
     "OpenAI Chat Model1": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "Simple Memory1": { "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]] },
     "GET Case Details1": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
     "GET Case Activity1": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
     "Search Related Cases1": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
