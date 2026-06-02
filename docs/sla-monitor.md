@@ -1,190 +1,120 @@
-# SLA Monitor Agent — Plan
+# SLA Monitor — Plan
 
 Tracking issue: #23
 Branch: `feat/sla-monitor-agent`
 
+Workflows:
+- **SLA Poller** (orchestrator) — `QQcvdjSDK5yZJgsW`
+- **SLA Agent** (worker) — `dIhCURZJz4g2UZkt`
+- **[IT] SLA - Error Handler** — to build
+
 ## 1. Concept
 
-A scheduled watchdog over open cases that, as a case ages toward its SLA deadline:
+A scheduled watchdog over open cases. As a case ages toward its SLA deadline it:
+- **Proactively warns the customer** (AI-written, context-aware) when approaching breach.
+- **Escalates internally** on breach — AI escalation analysis as an internal note + Discord alert.
 
-- **Proactively warns the customer** with an AI-written, context-aware update when the case is *approaching* breach.
-- **Escalates internally** when the case *breaches* — posts an AI escalation analysis as an internal note and alerts the team on Discord. (No automatic priority change — alert only.)
+Periphery only: it communicates and escalates but never *works or resolves* the ticket (resolution is reserved for the future autonomous resolver).
 
-It is **periphery**: it communicates and escalates but never *works or resolves* the ticket. Resolution stays reserved for the future autonomous resolver.
-
-**Why it's agentic (not just a cron + GPT call):** clock detection is deterministic, but at each judgment point a small **SLA agent investigates the case** (reads details, activity history, related cases) and *reasons* before writing. AI owns the judgment/content; deterministic nodes own the state transitions and actions.
+**Agentic where it matters:** clock detection + state transitions are deterministic; a small **SLA agent investigates the case** (details, activity history, related cases) and reasons before writing.
 
 ## 2. SLA rules (defined by us — EspoCRM has no built-in SLA)
 
-Resolution targets measured from `createdAt`:
+Resolution targets from `createdAt`:
 
-| Priority | Target | Warn at 75% |
-|----------|--------|-------------|
+| Priority | Target | Warn @75% |
+|----------|--------|-----------|
 | Urgent | 4h | 3h |
 | High | 8h | 6h |
 | Normal | 24h | 18h |
 | Low | 72h | 54h |
 
-**Clock pauses** while `status = Pending Customer` (waiting on the customer, not IT).
+Clock **pauses** while `status = Pending Customer`.
 
-## 3. Two-stage state machine
-
-```
-None ──(≥75% elapsed)──> Warned ──(≥100% elapsed)──> Breached
-  │                                                      
-  └──(already ≥100% when first seen)───────────────────> Breached
-```
-
-| Stage | Trigger | Actions |
-|-------|---------|---------|
-| **Warn** | ≥75% elapsed & stage=None | AI investigates → writes informed customer update → post **customer-visible** note → set stage=`Warned` |
-| **Breach** | ≥100% elapsed & stage≠Breached | set stage=`Breached` (claim) → AI escalation analysis as internal note → Discord @everyone alert |
-
-Each transition fires its actions **exactly once**. `cSlaStage` gates re-runs; `Breached` cases are filtered out of the fetch entirely.
-
-## 4. State model
-
-New EspoCRM field **`cSlaStage`** — Enum: `None` / `Warned` / `Breached`, default `None`.
-
-This is the dedupe mechanism — the monitor runs every 15 min, so without a stage flag it would re-message/re-alert every cycle.
-
-## 5. High-level flow
+## 3. State machine — `cSlaStage` enum: `None / Warned / Breached`
 
 ```
-SCHEDULE (15m)
-  → FETCH open cases (exclude Closed/Rejected/Duplicate, Pending Customer, Breached)
-  → CHECK SLA (deterministic): label each case WARN | BREACH | drop
-  → SWITCH
-     ├─ WARN  → SLA Agent (Get Case / Get Activity / Search Related) writes customer update
-     │         → POST customer-visible note → set cSlaStage=Warned
-     └─ BREACH→ set cSlaStage=Breached (claim)
-               → SLA Agent writes escalation analysis → POST internal note
-               → Discord @everyone alert
+None ──(≥75%)──> Warned ──(≥100%)──> Breached
+  └────────────(already ≥100% when first seen)──> Breached
+```
+
+Each transition fires once. The Poller claims (`Warned`/`Breached`) **before** dispatch; the GET filter excludes `Breached`, and the Code node only warns when stage is `None` — so no duplicates and no nagging. A failed *warn* still allows the later *breach* (stage `Warned ≠ Breached`).
+
+## 4. Architecture
+
+```
+SLA Poller (schedule 15m)
+  GET open cases (exclude Closed/Rejected/Duplicate, Pending Customer, Breached; maxSize 5; severity order)
+  → Split Out → Check SLA (label WARN | BREACH | drop) → Switch(action)
+      ├─ warn   → Set to Warned   ─┐
+      └─ breach → Set to Breached ─┴─→ Call 'SLA Agent' (Execute Workflow, each, no-wait)
+
+SLA Agent (worker, one case per execution)
+  When Executed by Another Workflow
+  → AI Agent (conditional prompt on cSlaStage; tools: Get Case Details / Get Case Activity / Search Related Cases)
+  → Switch(cSlaStage)
+      ├─ Breached → Send Internal Message → Discord (@everyone)
+      └─ Warned   → Send Customer Message
 ```
 
 | Layer | Who | What |
 |-------|-----|------|
 | Detection | Deterministic | clock math, threshold + stage decision |
-| Judgment | AI agent | investigate case history, reason, write |
-| State/actions | Deterministic | post notes, advance `cSlaStage`, alert |
+| Judgment | AI agent | investigate history, reason, write |
+| State/actions | Deterministic | claim stage, post notes, alert |
 
-## 6. Build steps
+## 5. Build — Poller (DONE)
+- Schedule 15m
+- GET `/Case`: `where[0]` notIn status `[Closed,Rejected,Duplicate,Pending Customer]`; `where[1]` notIn cSlaStage `[Breached]`; `select id,number,name,description,priority,status,createdAt,cSlaStage`; `maxSize 5`; `orderBy priority`, `order desc`
+- Split Out `list`
+- Check SLA (Code): compute elapsed vs per-priority target + stage → label `warn`/`breach`/drop; severity sort
+- Switch on `{{ $json.action }}`
+- Set to Warned / Set to Breached: PATCH `/Case/{{ $('Switch').item.json.id }}`, body `cSlaStage`
+- Call 'SLA Agent': Execute Workflow, mode each, wait off
 
-### Part A — EspoCRM schema  ✅ DONE
-1. Admin → Entity Manager → Case → Fields → Add Field
-2. Type: **Enum**, Name `cSlaStage`, Label "SLA Stage"
-3. Options: `None`, `Warned`, `Breached`; Default `None`
-4. Add to detail + list layouts
+## 6. Build — SLA Agent worker (DONE)
+- Trigger: When Executed by Another Workflow (passthrough)
+- AI Agent prompt: single expression, conditional on `$json.cSlaStage` (Warned → customer update; else → internal escalation, with elapsed/target recomputed inline from `createdAt`/`priority`)
+- Tools (read-only): Get Case Details, Get Case Activity (`/Case/{id}/stream`), Search Related Cases — each with `toolDescription`
+- Switch on `{{ $('When Executed by Another Workflow').item.json.cSlaStage }}`: `Breached` → Send Internal Message; `Warned` → Send Customer Message
+- Send Internal Message: POST `/Note`, isInternal `true`, parentId trigger id, post `{{ $('AI Agent').item.json.output }}`
+- Send Customer Message: POST `/Note`, isInternal `false`, parentId trigger id, post `{{ $('AI Agent').item.json.output }}`
+- Discord (breach only): content `@everyone`, embed (case #, name, priority, the internal note, case link)
+- Memory: Simple Memory keyed on case id
 
-### Part B — Workflow `[IT] SLA Monitor`
+## 7. Error handling & retries (TO BUILD)
 
-**Node 1 — Schedule Trigger** — every **15 minutes**.
+**Approach: node retries + alert-only error handler.** No `SLA Failed` stage — in a two-stage SLA it would suppress the later breach after a warn failure. The claim states already prevent loops; the error handler provides visibility.
 
-**Node 2 — HTTP GET "Get Open Cases"** (Custom Auth)
-- GET `http://espocrm/api/v1/Case`
-- Query params:
+### 7a. Node-level retries (Retry On Fail = on, 3 tries)
+- SLA Agent: AI Agent (5000ms), Send Internal Message, Send Customer Message, Discord (3000ms)
+- SLA Poller: GET Cases, Set to Warned, Set to Breached (3000ms)
 
-| Name | Value |
-|------|-------|
-| `where[0][type]` | `notIn` |
-| `where[0][attribute]` | `status` |
-| `where[0][value][0]` | `Closed` |
-| `where[0][value][1]` | `Rejected` |
-| `where[0][value][2]` | `Duplicate` |
-| `where[0][value][3]` | `Pending Customer` |
-| `where[1][type]` | `notIn` |
-| `where[1][attribute]` | `cSlaStage` |
-| `where[1][value][0]` | `Breached` |
-| `select` | `id,number,name,description,priority,status,createdAt,cSlaStage` |
-| `maxSize` | `50` |
-| `orderBy` | `priority` |
-| `order` | `desc` |
+Safe to retry: the worker's AI Agent is read-only (writes happen in separate POST nodes); note/Discord retries only fire on actual failure.
 
-> Note: EspoCRM enum ordering may be alphabetical, not severity. The Code node also sorts by severity rank (reliable) — see below. API order only matters when open cases exceed `maxSize`.
+### 7b. `[IT] SLA - Error Handler` (alert-only)
+Flow: `Error Trigger → GET Execution Details → GET Case Details → POST Internal Note → Discord`
+- GET Execution Details: GET `http://n8n:5678/api/v1/executions/{{ $json.execution.id }}` (Header Auth), `includeData=true`
+- GET Case Details: GET `/Case/{{ $json.data.resultData.runData['When Executed by Another Workflow'][0].data.main[0][0].json.id }}`
+- POST Internal Note: isInternal `true`, post `⚠️ Automated SLA handling failed — please review. Error: {{ $('Error Trigger').item.json.execution.error.message }}`
+- Discord: `@everyone`, embed with case #, workflow, execution URL, last node, error
 
-**Node 3 — Split Out** — field `list`.
-
-**Node 4 — Code node "Check SLA"** (Run Once for All Items)
-```js
-const targets = { Urgent: 4, High: 8, Normal: 24, Low: 72 };
-const rank    = { Urgent: 4, High: 3, Normal: 2, Low: 1 }; // severity sort
-const WARN_PCT = 0.75;
-const now = Date.now();
-const out = [];
-
-for (const item of $input.all()) {
-  const c = item.json;
-  const created  = new Date(c.createdAt.replace(' ', 'T') + 'Z').getTime();
-  const targetH  = targets[c.priority] ?? 24;
-  const elapsedH = (now - created) / 3600000;
-  const pct      = elapsedH / targetH;
-  const stage    = c.cSlaStage || 'None';
-
-  let action = null;
-  if (pct >= 1.0 && stage !== 'Breached') action = 'breach';
-  else if (pct >= WARN_PCT && stage === 'None') action = 'warn';
-  if (!action) continue;
-
-  out.push({ json: {
-    ...c, action, targetH,
-    elapsedH: Math.round(elapsedH * 10) / 10,
-  }});
-}
-
-// severity order: Urgent first
-out.sort((a, b) => (rank[b.json.priority] ?? 0) - (rank[a.json.priority] ?? 0));
-return out;
-```
-
-**Node 5 — Switch** on `{{ $json.action }}` → outputs `warn` and `breach`.
-
-#### Warn branch
-**5a — AI Agent "Write Customer Update"** with tools:
-- `Get Case Details` — GET `/api/v1/Case/{{ $fromAI('case_id') }}`
-- `Get Case Activity` — GET `/api/v1/Case/{{ $fromAI('case_id') }}/stream`
-- `Search Related Cases` — GET `/api/v1/Case?textFilter={{ $fromAI('keyword') }}`
-- Prompt: investigate the case's actual progress, then write a brief, warm, professional customer-facing update reflecting what's really happening. Do NOT promise a resolution time. Return ONLY the message text.
-
-**5b — HTTP POST "Post Customer Note"**
-- POST `/api/v1/Note`: `type=Post`, `parentType=Case`, `parentId={{ $('Check SLA').item.json.id }}`, `isInternal=false`, `post={{ $json.output }}`
-
-**5c — HTTP PATCH "Mark Warned"**
-- PATCH `/api/v1/Case/{{ $('Check SLA').item.json.id }}`: `cSlaStage=Warned`
-
-#### Breach branch
-**6a — HTTP PATCH "Mark Breached"** (claim first)
-- PATCH `/api/v1/Case/{{ $json.id }}`: `cSlaStage=Breached`
-
-**6b — AI Agent "Write Escalation Analysis"** (same 3 read-tools)
-- Prompt: investigate the case + activity, reason about *why* it's stalled, and write a concise internal escalation analysis with a recommended next action. Return ONLY the note text.
-
-**6c — HTTP POST "Internal Note"**
-- POST `/api/v1/Note`: `isInternal=true`, `parentId={{ $('Check SLA').item.json.id }}`, `post={{ $json.output }}`
-
-**6d — Discord "Alert Team"** (copy from Error Handler)
-- `@everyone`, embed title `SLA Breach`, description: case #, priority, elapsed vs target.
-
-**Wiring:** `Schedule → Get Open Cases → Split Out → Check SLA → Switch →` warn(5a→5b→5c) / breach(6a→6b→6c→6d). No loop — nodes run once per item.
-
-**Note on `$('Check SLA')` references:** after a PATCH, `$json` becomes the response and computed fields vanish — read `elapsedH`/`targetH`/`id` from the Code node by name.
-
-## 7. Edge cases handled
-- Already breached when first seen (e.g. returned from `Pending Customer`) → straight to `breach`, skips warn.
-- Paused cases (`Pending Customer`) → excluded from fetch; clock stops.
-- No re-spam → `cSlaStage` gates each action once; `Breached` cases filtered out of the query.
-- One warning only (`None → Warned`), no nagging.
+### 7c. Wire it
+- **SLA Agent** → Settings → Error Workflow = `[IT] SLA - Error Handler` (required — worker is fire-and-forget, must catch its own errors)
+- SLA Poller → optional (poll-level failures self-heal next cycle; runData has no `When Executed…` node, so case-ID extraction won't resolve for poller failures)
 
 ## 8. Test plan
-1. Urgent case backdated >4h → internal escalation analysis note, Discord, `cSlaStage=Breached`.
-2. Case at ~80% → AI customer note posted, `cSlaStage=Warned`.
-3. Re-run both → no duplicate actions.
-4. Set a case `Pending Customer` → never picked up.
+1. Case backdated >target → internal escalation note, Discord, `cSlaStage=Breached`.
+2. Case at ~80% → AI customer note, `cSlaStage=Warned`.
+3. Re-run → no duplicate actions.
+4. `Pending Customer` case → never picked up.
+5. Force an AI failure → error handler posts note + Discord alert; case keeps its stage.
 
 ## 9. Ship
-Export → `workflows/sla-monitor/monitor.json` → commit `feat: add SLA monitor agent (refs #23)` → PR to `develop`.
+Export → `workflows/sla-monitor/{poller,agent,error-handler}.json`; activate the **SLA Poller** (worker + error handler inactive — called/triggered respectively); commit `feat: add SLA monitor agent (refs #23)`; PR to `develop`.
 
 ## 10. Known limitations / future
-- `maxSize=50` cap: if open cases exceed 50, some are unchecked per cycle. Mitigations: severity sort in Code node (in place); per-priority date-cutoff queries or pagination at scale.
-- EspoCRM enum ordering (`orderBy=priority`) may be alphabetical, not severity — Code-node sort is the reliable severity ordering.
-- Determinism guarantee: AI writes content only; `cSlaStage` flag writes are deterministic nodes (same principle as the triage hardening backlog, #21).
+- **Claimed-but-failed visibility:** a hard failure leaves the case in its claim state (`Warned`/`Breached`) with an error note + Discord alert; a human resolves it. No auto-retry across cycles for the failed action (node retries cover transient blips).
+- `maxSize=5` per cycle bounds throughput (~drains backlogs gradually); severity sort handles oldest/critical first; per-priority cutoffs/pagination if scaled.
+- Determinism guarantee: AI writes content only; stage transitions are deterministic nodes (same principle as triage backlog #21).
 - No automatic priority change on breach (deliberate — alert only).
