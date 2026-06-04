@@ -1,0 +1,103 @@
+{
+  "name": "Resolution - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "97ef1aa4-9f46-423a-bd76-5322706294a8",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "url": "=http://n8n:5678/api/v1/executions/{{ $json.execution.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [ { "name": "includeData", "value": "true" } ] },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "cd9d674a-f6a0-4a67-8132-7e19fdb93f4b",
+      "name": "GET Execution Details",
+      "credentials": { "httpHeaderAuth": { "id": "7k0kub2NkP1MTomH", "name": "n8n" } }
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.data.resultData.runData['When Executed by Another Workflow'][0].data.main[0][0].json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [432, 0],
+      "id": "1848375b-89f8-480d-8758-1c4fb66dccf7",
+      "name": "GET Case Details",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $json.id }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "=Automated Resolution handling failed — please review error. ***Error: {{ $('Error Trigger').item.json.execution.error.messages[0] }}***" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [656, 0],
+      "id": "cfd46961-765f-468f-b67d-c442afbd87a1",
+      "name": "POST Internal Note",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "title": "Resolution Agent Failed",
+              "description": "=Case Number: {{ $('GET Case Details').item.json.number }}\nWorkflow: {{ $('Error Trigger').item.json.workflow.name }}\nExecution ID: {{ $('Error Trigger').item.json.execution.id }}\nExecution URL: {{ $('Error Trigger').item.json.execution.url }}\nLast Node: {{ $('Error Trigger').item.json.execution.lastNodeExecuted }}\nError: {{ $('Error Trigger').item.json.execution.error.message }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "id": "63cc6a95-998c-4bbf-9361-d4448607ff19",
+      "name": "Notify",
+      "webhookId": "865bdbd1-6239-40d8-a4e7-6549177e80f7",
+      "credentials": { "discordWebhookApi": { "id": "qnlCF7zk4NMoHPHS", "name": "Error Webhook" } }
+    }
+  ],
+  "connections": {
+    "Error Trigger": { "main": [[{ "node": "GET Execution Details", "type": "main", "index": 0 }]] },
+    "GET Execution Details": { "main": [[{ "node": "GET Case Details", "type": "main", "index": 0 }]] },
+    "GET Case Details": { "main": [[{ "node": "POST Internal Note", "type": "main", "index": 0 }]] },
+    "POST Internal Note": { "main": [[{ "node": "Notify", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

@@ -1,0 +1,182 @@
+{
+  "name": "Resolution Agent",
+  "nodes": [
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "643a55bd-1ef8-4dcc-a6f8-8a3e4c643d94",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an IT support resolution agent. Your job is to finalise resolved support cases.\nYou are working on Case ID: {{ $json.id }}\n\nThis case has been marked Resolved by IT and the 24-hour settling window has elapsed with no customer response.\n\nYour job is to:\n1. Use Get Case Details to retrieve the full case state.\n2. Use Get Case Activity to understand the full resolution history — what was done, how it was fixed, and the sentiment of the conversation.\n3. Use Search Related Cases if you need more context on the issue pattern.\n4. Use Search Knowledge Articles to check whether an existing article DIRECTLY and SPECIFICALLY covers this exact issue and resolution. Only classify as Not Applicable if a highly relevant article already exists — do not classify as Not Applicable just because a loosely related article was found. If no article exists or existing articles only partially cover the issue, choose the most appropriate category (Functioning as Expected, Best Practice & How-to, or Deferral).\n5. Call Post Closing Note with a warm, plain-language message to the customer informing them the ticket is now closed. Match the tone to the conversation history.\n6. Call Close Case with:\n   - resolution: a clear, concise summary of what the issue was and how it was fixed (customer-facing language)\n   - cKnowledgeCategory: exactly one of these values:\n     * Functioning as Expected — the system worked correctly; documenting expected behaviour has value\n     * Best Practice & How-to — a reusable procedure or how-to worth capturing\n     * Deferral — a known issue deferred with a workaround; document the workaround and status\n     * Not Applicable — no knowledge value, or an adequate article already exists in the KB\n   - status: Closed\n\nAlways complete all steps in order. Post the closing note FIRST, then close the case. Do not skip either write step.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [208, 0],
+      "id": "3d31f3aa-c0c9-408c-b028-0cd915fd38fa",
+      "name": "AI Agent",
+      "retryOnFail": false,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "value": "gpt-4o-mini", "mode": "list", "cachedResultName": "gpt-4o-mini" },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [80, 208],
+      "id": "e473a397-8953-4be2-8ec4-e8688b90d12d",
+      "name": "OpenAI Chat Model",
+      "credentials": { "openAiApi": { "id": "O08Qy8wyJjMgoQDv", "name": "OpenAI account" } }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [224, 208],
+      "id": "237bb7d1-5713-4f84-bf8d-66c18f262a19",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieves the full support case (status, priority, description, dates, assignee, resolution field). Use this first to understand the case's current state.",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [368, 208],
+      "id": "5d83735b-3825-4e36-96e8-8ad168cf7819",
+      "name": "GET Case Details",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieves the case's full activity stream — all notes, status changes, customer replies, and internal messages in chronological order. Use this to understand what was done to resolve the issue and the tone of the conversation.",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}/stream",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [512, 208],
+      "id": "b0da118e-7cc7-4710-b46b-1d30089463d7",
+      "name": "GET Case Activity",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Searches for similar or related cases by keyword. Provide a keyword from the case title or description. Use this to identify patterns across cases.",
+        "url": "=http://espocrm/api/v1/Case?textFilter={{ $fromAI('keyword') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [640, 208],
+      "id": "98b5b5e6-d28f-4646-be1f-8072cd99aed8",
+      "name": "Search Related Cases",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Searches the knowledge base for existing articles by keyword. Use this to check whether an adequate article already covers this issue. If a sufficient article exists, classify as Not Applicable.",
+        "url": "=http://espocrm/api/v1/KnowledgeBaseArticle?textFilter={{ $fromAI('keyword') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [368, 352],
+      "id": "0da94c9c-ae30-4a36-a608-ba99231f79a5",
+      "name": "Search Knowledge Articles",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this FIRST before closing the case. Posts a customer-facing closing message on the case. Provide: case_id (the case ID) and message (a warm, plain-language note informing the customer the ticket is now closed).",
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $fromAI('case_id') }}" },
+            { "name": "isInternal", "value": "false" },
+            { "name": "post", "value": "={{ $fromAI('message') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [512, 352],
+      "id": "f8286ee4-733d-4059-9d43-cc87213d3fe3",
+      "name": "Post Closing Note",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this SECOND, only after posting the closing note. Closes the case by setting the resolution summary, knowledge category, and status to Closed. Provide: case_id, resolution (customer-facing summary of the fix), cKnowledgeCategory (exactly one of: Functioning as Expected, Best Practice & How-to, Deferral, Not Applicable).",
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "resolution", "value": "={{ $fromAI('resolution') }}" },
+            { "name": "cKnowledgeCategory", "value": "={{ $fromAI('cKnowledgeCategory') }}" },
+            { "name": "status", "value": "Closed" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [640, 352],
+      "id": "7dc05c6d-3f65-476b-8237-602ad687564b",
+      "name": "Close Case",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+    "OpenAI Chat Model": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "Simple Memory": { "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]] },
+    "GET Case Details": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "GET Case Activity": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Search Related Cases": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Search Knowledge Articles": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Post Closing Note": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Close Case": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "b8BdQiYGmWilkvEv",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": { "templateCredsSetupCompleted": true }
+}

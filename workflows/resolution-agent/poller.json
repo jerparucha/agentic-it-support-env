@@ -1,0 +1,96 @@
+{
+  "name": "Resolution Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [0, 0],
+      "id": "5c968300-8a04-4038-a2d6-b8bd9d53f178",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://espocrm/api/v1/Case",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "where[0][type]", "value": "equals" },
+            { "name": "where[0][attribute]", "value": "status" },
+            { "name": "where[0][value]", "value": "Resolved" },
+            { "name": "where[1][type]", "value": "before" },
+            { "name": "where[1][attribute]", "value": "cResolvedAt" },
+            { "name": "where[1][value]", "value": "={{ $now.minus({ hours: 24 }).toUTC().toFormat('yyyy-MM-dd HH:mm:ss') }}" },
+            { "name": "select", "value": "id,number,name,description,status,contactId,cResolvedAt" },
+            { "name": "maxSize", "value": "5" },
+            { "name": "orderBy", "value": "cResolvedAt" },
+            { "name": "order", "value": "asc" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "405b7be8-5816-4ab2-a95c-e831674adc33",
+      "name": "Get Cases",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": { "fieldToSplitOut": "list", "options": {} },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [416, 0],
+      "id": "faf4b645-3819-49f6-bfee-0dad28b8acd9",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "eHSUXt8LfKjWLLqu",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/eHSUXt8LfKjWLLqu",
+          "cachedResultName": "Resolution Agent"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [624, 0],
+      "id": "b49bc3c3-c86f-4529-84a2-fcea4cc8f8b6",
+      "name": "Call 'Resolution Agent'"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": { "main": [[{ "node": "Get Cases", "type": "main", "index": 0 }]] },
+    "Get Cases": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
+    "Split Out": { "main": [[{ "node": "Call 'Resolution Agent'", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
