@@ -1,0 +1,187 @@
+{
+  "name": "Reopen Agent",
+  "nodes": [
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "2536801a-35b6-479b-a76e-cfb2e780f270",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "bc303194-18c8-4891-86ca-c0ff2fa5b83f",
+      "name": "GET Case Details",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.id }}/stream",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [416, 0],
+      "id": "9809ce69-8b39-4fd6-b3b8-6edd5fce1a00",
+      "name": "GET Case Activity",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "const parseEspoDate = (dateStr) => new Date(dateStr.replace(' ', 'T') + 'Z').getTime();\n\nconst stream = $input.first().json.list || [];\nconst caseData = $('GET Case Details').first().json;\nconst resolvedAt = caseData.cResolvedAt;\n\nif (!resolvedAt) {\n  return [];\n}\n\nconst resolvedAtMs = parseEspoDate(resolvedAt);\n\nconst customerNotes = stream.filter((note) => {\n  return !note.isInternal && parseEspoDate(note.createdAt) > resolvedAtMs;\n});\n\nif (customerNotes.length === 0) {\n  return [];\n}\n\nconst latestNote = customerNotes.sort((noteA, noteB) => {\n  return parseEspoDate(noteB.createdAt) - parseEspoDate(noteA.createdAt);\n})[0];\n\nreturn [{\n  json: {\n    caseId: caseData.id,\n    caseNumber: caseData.number,\n    caseName: caseData.name,\n    resolvedAt,\n    customerNote: latestNote.post || latestNote.body || '',\n    noteCreatedAt: latestNote.createdAt,\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [624, 0],
+      "id": "cac766af-f161-48a7-a164-453f0853efd0",
+      "name": "Filter Customer Notes"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an IT support reopen agent. Your job is to determine whether a customer reply on a resolved support case is a dispute or an acknowledgment, and act accordingly.\n\nCase: {{ $json.caseName }} (Case #{{ $json.caseNumber }})\nCase ID: {{ $json.caseId }}\nResolved at: {{ $json.resolvedAt }}\n\nThe customer posted the following note after the case was marked Resolved:\n\"{{ $json.customerNote }}\"\n(Note posted at: {{ $json.noteCreatedAt }})\n\nClassify this note as one of:\n- DISPUTE: The customer is unhappy, the issue persists, or they are pushing back on the resolution\n- ACKNOWLEDGMENT: The customer is saying thanks, confirming satisfaction, or expressing that the issue is resolved\n\nIf the intent is unclear or ambiguous, classify as DISPUTE — a false reopen costs one human click to re-resolve; a missed genuine dispute damages customer trust.\n\nIf DISPUTE:\n1. Call Post Customer Reply with a warm, empathetic message acknowledging their concern and informing them the case has been reopened and the team will follow up. Match the tone to the customer's message.\n2. Call Post Internal Note with a brief summary of the customer's complaint so IT has immediate context when picking up the case.\n3. Call Reopen Case to set the status back to In Progress.\n\nIf ACKNOWLEDGMENT:\nDo nothing. Exit silently. The Resolution Agent will close the case normally at the 24-hour mark.\n\nAlways complete all three steps in order if this is a DISPUTE. Do not skip any step.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [832, 0],
+      "id": "216fb3f8-8570-420d-ba97-7029167d69b4",
+      "name": "AI Agent",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "value": "gpt-4o-mini", "mode": "list", "cachedResultName": "gpt-4o-mini" },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [704, 208],
+      "id": "449c489f-8705-43a1-a81c-7226e285d151",
+      "name": "OpenAI Chat Model",
+      "credentials": { "openAiApi": { "id": "O08Qy8wyJjMgoQDv", "name": "OpenAI account" } }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.caseId }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [848, 208],
+      "id": "18058ff3-3402-442d-994d-847271d92b0e",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this FIRST if the note is a dispute. Posts a customer-facing reply acknowledging their concern and informing them the case has been reopened. Provide: case_id (the case ID) and message (a warm, empathetic reply matching the customer's tone).",
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $fromAI('case_id') }}" },
+            { "name": "isInternal", "value": "false" },
+            { "name": "post", "value": "={{ $fromAI('message') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [1008, 208],
+      "id": "0703994a-c795-4f45-8618-8cf2ed0f25fc",
+      "name": "POST Customer Reply",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this SECOND if the note is a dispute. Posts an internal IT-only note summarising the customer's complaint. Provide: case_id (the case ID) and summary (brief description of why the case was reopened).",
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $fromAI('case_id') }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "={{ $fromAI('summary') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [1184, 208],
+      "id": "09e1a1e0-9d3d-44a4-b869-4bb894ae983e",
+      "name": "Post Internal Note",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this THIRD, only after posting both notes. Reopens the case by setting status back to In Progress. Provide: case_id (the case ID only — status is hardcoded).",
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "status", "value": "In Progress" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [1360, 208],
+      "id": "2c00d7d1-7b46-4e98-9723-5fbbae653198",
+      "name": "Reopen Case",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": { "main": [[{ "node": "GET Case Details", "type": "main", "index": 0 }]] },
+    "GET Case Details": { "main": [[{ "node": "GET Case Activity", "type": "main", "index": 0 }]] },
+    "GET Case Activity": { "main": [[{ "node": "Filter Customer Notes", "type": "main", "index": 0 }]] },
+    "Filter Customer Notes": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+    "OpenAI Chat Model": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "Simple Memory": { "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]] },
+    "POST Customer Reply": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Post Internal Note": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Reopen Case": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "DRD9XUAVUGHbK0gR",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": { "templateCredsSetupCompleted": true }
+}
