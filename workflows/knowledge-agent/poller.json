@@ -1,0 +1,158 @@
+{
+  "id": "f1lkxML3dNix8JmU",
+  "name": "Knowledge Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "hours", "hoursInterval": 2 }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [0, 0],
+      "id": "49b8c5ec-ef9c-4bb4-b4df-eea2e34c6c92",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://espocrm/api/v1/Case",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "where[0][type]", "value": "equals" },
+            { "name": "where[0][attribute]", "value": "status" },
+            { "name": "where[0][value]", "value": "Closed" },
+            { "name": "where[1][type]", "value": "in" },
+            { "name": "where[1][attribute]", "value": "cKnowledgeCategory" },
+            { "name": "where[1][value][0]", "value": "Functioning as Expected" },
+            { "name": "where[1][value][1]", "value": "Best Practice & How-to" },
+            { "name": "where[1][value][2]", "value": "Deferral" },
+            { "name": "where[2][type]", "value": "isNull" },
+            { "name": "where[2][attribute]", "value": "cKbNumber" },
+            { "name": "select", "value": "id,number,name,status,cKnowledgeCategory,cKbNumber" },
+            { "name": "maxSize", "value": "5" },
+            { "name": "orderBy", "value": "createdAt" },
+            { "name": "order", "value": "asc" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "dd28f156-fd35-41ea-845b-a76f6f712566",
+      "name": "GET Cases",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "EspoCRM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "list",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [400, 0],
+      "id": "70483314-51ef-4b3f-bbdc-f6f85d144d33",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ceff1f5f-4ce9-4c55-ac7b-df631f5a039c",
+              "leftValue": "={{ $json.cKbNumber }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [592, 0],
+      "id": "fd1198f2-1afc-4dfe-a589-71753aa2719d",
+      "name": "Exclude Already Processed"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Iy6tes6epQF0GBwJ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Iy6tes6epQF0GBwJ",
+          "cachedResultName": "Knowledge Agent"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [864, 0],
+      "id": "503b0030-9c36-4cb2-882c-7d0a0c3cb61f",
+      "name": "Call 'Knowledge Agent'"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [864, 224],
+      "id": "04675da6-2de0-4405-bddf-226bafa05988",
+      "name": "No Operation, do nothing"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "GET Cases", "type": "main", "index": 0 }]]
+    },
+    "GET Cases": {
+      "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]]
+    },
+    "Split Out": {
+      "main": [[{ "node": "Exclude Already Processed", "type": "main", "index": 0 }]]
+    },
+    "Exclude Already Processed": {
+      "main": [
+        [{ "node": "Call 'Knowledge Agent'", "type": "main", "index": 0 }],
+        [{ "node": "No Operation, do nothing", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
