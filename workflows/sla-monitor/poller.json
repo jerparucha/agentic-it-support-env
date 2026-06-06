@@ -1,4 +1,5 @@
 {
+  "id": "QQcvdjSDK5yZJgsW",
   "name": "SLA Poller",
   "nodes": [
     {
@@ -151,5 +152,13 @@
     "Set to Warned": { "main": [[{ "node": "Call 'SLA Agent'", "type": "main", "index": 0 }]] },
     "Set to Breached": { "main": [[{ "node": "Call 'SLA Agent'", "type": "main", "index": 0 }]] }
   },
-  "settings": { "executionOrder": "v1", "binaryMode": "separate" }
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "htvGGQUhsTSKbgKh",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "active": true
 }
