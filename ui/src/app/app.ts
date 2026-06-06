@@ -10,5 +10,5 @@ import { TicketTable } from './components/ticket-table/ticket-table';
   styleUrl: './app.css'
 })
 export class App {
-  protected readonly title = signal('retriage-ui');
+  protected readonly title = signal('it-support-portal');
 }
