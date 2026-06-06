@@ -79,5 +79,13 @@
     "GET Cases": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
     "Split Out": { "main": [[{ "node": "Call 'Reopen Agent'", "type": "main", "index": 0 }]] }
   },
-  "settings": { "executionOrder": "v1", "binaryMode": "separate" }
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "htvGGQUhsTSKbgKh",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "active": true
 }
