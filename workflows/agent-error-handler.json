@@ -1,0 +1,156 @@
+{
+  "id": "VpFdfmXMZKmRTg07",
+  "name": "Agent - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [64, -80],
+      "id": "b2df7dd5-d780-4c0d-ba11-1702324c8338",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "url": "=http://n8n:5678/api/v1/executions/{{ $json.execution.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "includeData", "value": "true" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [272, -80],
+      "id": "f4aca2a9-1cf3-40f6-bd7a-0e972a8cf347",
+      "name": "GET Execution Details",
+      "credentials": { "httpHeaderAuth": { "id": "7k0kub2NkP1MTomH", "name": "n8n" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "id": "782945bb-9d07-4254-961a-1e9a2badf596",
+              "leftValue": "={{ $json.data?.resultData?.runData?.['When Executed by Another Workflow']?.[0]?.data?.main?.[0]?.[0]?.json?.id }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "notEmpty", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [480, -80],
+      "id": "d6833671-343d-4a83-8754-a90cd098d120",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.data.resultData.runData['When Executed by Another Workflow'][0].data.main[0][0].json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [800, -96],
+      "id": "ae1ec4a2-bd4b-44ed-aecc-ba6c32b49600",
+      "name": "GET Case Details",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://espocrm/api/v1/Note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $json.id }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "=Automated {{ $('Error Trigger').item.json.workflow.name }} failed — please review error. ***Error: {{ $('Error Trigger').item.json.execution.error.message }}***" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1024, -96],
+      "id": "b79729f2-abc3-4641-a1ab-f457cd541637",
+      "name": "POST Internal Note",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=Case Number: {{ $('GET Case Details').item.json.number }}\nWorkflow: {{ $('Error Trigger').item.json.workflow.name }}\nExecution ID: {{ $('Error Trigger').item.json.execution.id }}\nExecution URL: {{ $('Error Trigger').item.json.execution.url }}\nLast Node: {{ $('Error Trigger').item.json.execution.lastNodeExecuted }}\nError: {{ $('Error Trigger').item.json.execution.error.message }}",
+              "title": "Agent Failed"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [1248, -96],
+      "id": "9ba528f5-7d07-46a7-90a9-41d6e5182479",
+      "name": "Notify",
+      "webhookId": "d4034b88-e995-4296-9490-9cbd309e70eb",
+      "credentials": { "discordWebhookApi": { "id": "qnlCF7zk4NMoHPHS", "name": "Error Webhook" } }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=Workflow: {{ $('Error Trigger').item.json.workflow.name }}\nExecution ID: {{ $('Error Trigger').item.json.execution.id }}\nExecution URL: {{ $('Error Trigger').item.json.execution.url }}\nLast Node: {{ $('Error Trigger').item.json.execution.lastNodeExecuted }}\nError: {{ $('Error Trigger').item.json.execution.error.message }}",
+              "title": "Agent Failed (Case ID unavailable)"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [800, 144],
+      "id": "c8b15c01-511b-4ec3-8c17-8751aea75a15",
+      "name": "Notify Generic",
+      "webhookId": "d4034b88-e995-4296-9490-9cbd309e70eb",
+      "credentials": { "discordWebhookApi": { "id": "qnlCF7zk4NMoHPHS", "name": "Error Webhook" } }
+    }
+  ],
+  "connections": {
+    "Error Trigger": { "main": [[{ "node": "GET Execution Details", "type": "main", "index": 0 }]] },
+    "GET Execution Details": { "main": [[{ "node": "If", "type": "main", "index": 0 }]] },
+    "If": {
+      "main": [
+        [{ "node": "GET Case Details", "type": "main", "index": 0 }],
+        [{ "node": "Notify Generic", "type": "main", "index": 0 }]
+      ]
+    },
+    "GET Case Details": { "main": [[{ "node": "POST Internal Note", "type": "main", "index": 0 }]] },
+    "POST Internal Note": { "main": [[{ "node": "Notify", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": true
+}
