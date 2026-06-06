@@ -78,6 +78,13 @@
         "url": "=http://espocrm/api/v1/Case/{{ $('When Executed by Another Workflow').first().json.id }}/stream",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "maxSize", "value": "50" },
+            { "name": "order", "value": "desc" }
+          ]
+        },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -226,6 +233,8 @@
       "id": "2a226737-7404-400a-9de3-ddd9e350da1c",
       "name": "Discord Notify",
       "webhookId": "50d8e886-c5ae-44c2-a3e6-5880680e29a3",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
       "credentials": {
         "discordWebhookApi": {
           "id": "HKBUKQjxKgTn2US6",
@@ -276,7 +285,10 @@
   },
   "settings": {
     "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "VpFdfmXMZKmRTg07",
     "callerPolicy": "workflowsFromSameOwner",
-    "errorWorkflow": "GGXJLfsYxyj74ajH"
+    "availableInMCP": false
   }
 }
