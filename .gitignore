@@ -45,3 +45,7 @@ __screenshots__/
 Thumbs.db
 
 ui/src/environments/environment.ts
+
+# Infra — sensitive files
+infra/.env
+infra/mysqld-exporter.cnf

@@ -1,0 +1,140 @@
+services:
+  db:
+    image: mariadb
+    restart: unless-stopped
+    environment:
+       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+       MYSQL_DATABASE: n8ncrmdb
+       MYSQL_USER: jerparucha_dev
+       MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+
+  espocrm:
+    image: espocrm/espocrm
+    restart: unless-stopped
+    environment:
+       ESPOCRM_DATABASE_HOST: db
+       ESPOCRM_DATABASE_NAME: n8ncrmdb
+       ESPOCRM_DATABASE_USER: jerparucha_dev
+       ESPOCRM_DATABASE_PASSWORD: ${DB_PASSWORD}
+       ESPOCRM_ADMIN_USERNAME: admin
+       ESPOCRM_ADMIN_PASSWORD: ${ESPO_ADMIN_PASSWORD}
+       ESPOCRM_SITE_URL: https://espocrm.jeromeparucha.com 
+    volumes:
+      - espocrm_data:/var/lib/espocrm
+    depends_on:
+      - db
+
+  n8n:
+    image: n8nio/n8n
+    restart: unless-stopped
+    environment:
+      N8N_HOST: n8n.jeromeparucha.com
+      N8N_PROTOCOL: https
+      GENERIC_TIMEZONE: Asia/Manila
+      N8N_SECURE_COOKIE: true
+      EXECUTIONS_CONCURRENCY_LIMIT: 10
+      EXECUTIONS_DATA_MAX_AGE: 240
+      N8N_METRICS: true
+      N8N_PROXY_HOPS: 2
+      WEBHOOK_URL: https://n8n.jeromeparucha.com
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  node_exporter:
+    image: prom/node-exporter
+    restart: unless-stopped
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro
+    command:
+      - '--path.rootfs=/host'
+
+  mysqld_exporter:
+    image: prom/mysqld-exporter
+    restart: unless-stopped
+    volumes:
+      - ./mysqld-exporter.cnf:/cfg/mysqld-exporter.cnf
+    command:
+      - '--config.my-cnf=/cfg/mysqld-exporter.cnf'
+    depends_on:
+      - db
+
+  blackbox_exporter:
+    image: prom/blackbox-exporter
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    depends_on:
+      - n8n
+      - node_exporter
+      - mysqld_exporter
+      - blackbox_exporter
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.cors.origin=https://grafana.jeromeparucha.com'
+
+  grafana:
+    image: grafana/grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_SERVER_ROOT_URL: https://grafana.jeromeparucha.com
+      GF_SERVER_DOMAIN: grafana.jeromeparucha.com
+      GF_LIVE_ALLOWED_ORIGINS: https://grafana.jeromeparucha.com
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  nginx:
+    image: nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+      - /etc/ssl/private:/etc/ssl/private:ro
+    depends_on:
+      - n8n
+      - espocrm
+      - grafana
+
+  loki:
+    image: grafana/loki
+    restart: unless-stopped
+    volumes:
+      - loki_data:/loki
+      - ./loki-config.yml:/etc/loki/config.yml
+    command:
+      - '--config.file=/etc/loki/config.yml'
+
+  promtail:
+    image: grafana/promtail
+    restart: unless-stopped
+    volumes:
+      - ./promtail-config.yml:/etc/promtail/config.yml
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      - '--config.file=/etc/promtail/config.yml'
+    depends_on:
+      - loki
+
+volumes:
+  db_data:
+  espocrm_data:
+  n8n_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
