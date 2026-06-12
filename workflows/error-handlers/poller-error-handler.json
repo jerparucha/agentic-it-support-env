@@ -1,0 +1,59 @@
+{
+  "id": "htvGGQUhsTSKbgKh",
+  "name": "Poller - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "754d58a8-786f-41ae-975c-85c721bbdba6",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=Poller: {{ $json.workflow.name }}\nExecution ID: {{ $json.execution.id }}\nExecution URL: {{ $json.execution.url }}\nLast Node: {{ $json.execution.lastNodeExecuted }}\nError: {{ $json.execution.error.message }}",
+              "title": "Poller Failed"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [208, 0],
+      "id": "52902f6c-90c7-41cf-bf81-283d78f3768c",
+      "name": "Notify",
+      "webhookId": "178ff48e-7c0e-42e4-9d67-8eca9739ff0d",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "qnlCF7zk4NMoHPHS",
+          "name": "Error Webhook"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": true
+}

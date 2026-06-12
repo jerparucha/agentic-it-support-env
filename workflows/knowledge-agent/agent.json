@@ -1,0 +1,279 @@
+{
+  "id": "Iy6tes6epQF0GBwJ",
+  "name": "Knowledge Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "2deacb0b-dc25-4279-a713-8a3633dfaaac",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,number,name,description,status,cKnowledgeCategory,cKbNumber,assignedUserName,assignedUserId"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "08cdd9e2-e67a-48f4-b14d-62c35c6c0f58",
+      "name": "GET Case Details",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "EspoCRM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6b78b186-349c-4de0-be7f-ca5a32db0967",
+              "leftValue": "={{ $json.cKbNumber }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [416, 0],
+      "id": "bf32c8b6-f328-4800-8f36-d5cedf33afe2",
+      "name": "Already Processed?"
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case/{{ $('When Executed by Another Workflow').first().json.id }}/stream",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "maxSize", "value": "50" },
+            { "name": "order", "value": "desc" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [624, 0],
+      "id": "86d31dd0-2028-41a9-be58-b1f29527e7d5",
+      "name": "GET Case Activity",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "EspoCRM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Knowledge Base Article writer for an IT support team.\n\nYou are working on the following case:\n- Case ID: {{ $('GET Case Details').first().json.id }}\n- Case Number: {{ $('GET Case Details').first().json.number }}\n- Case Name: {{ $('GET Case Details').first().json.name }}\n- Category: {{ $('GET Case Details').first().json.cKnowledgeCategory }}\n\nCase Activity Stream (JSON):\n{{ JSON.stringify($('GET Case Activity').first().json.list) }}\n\n=========================\nSTRICT RULES\n=========================\n- Only write what is explicitly stated in the case details or stream above.\n- Do not infer, assume, or invent any information.\n- If you are unsure about something, omit it entirely. Do not mention it at all.\n- Do not use phrases like \"it appears\", \"likely\", \"possibly\", or \"may have\".\n- If a field has nothing to fill in, pass an empty string for that field.\n\n=========================\nSCOPE FORMAT\n=========================\nThe cScope field must be specific and comma-separated.\nGo from broad to narrow. Example: \"Microsoft, Microsoft Word 2021, Document, Upload Image\"\nExtract scope tags from the case name, description, and stream.\n\n=========================\nARTICLE TYPE SELECTION\n=========================\nRead the Category value above. Use the matching template below.\n\n--- TEMPLATE: Functioning as Expected ---\nUse when Category = \"Functioning as Expected\"\nTone: factual, neutral, explanatory.\n\nFields to populate:\n- cScope: specific comma-separated tags\n- description: Describe what the user reported, how they encountered it,\n  why the system is functioning as expected, and how that was determined.\n  Only include points that are documented in the case. Omit anything unclear.\n  Pass empty string if nothing can be stated with certainty.\n- cAdditionalInfo: Look for any of the following in the case stream:\n  edge cases or specific conditions that trigger the behavior, affected\n  environments or software versions, related symptoms reported, or\n  observations that add context to why the system behaves this way.\n  Only include what is documented. Omit if none of the above exist.\n- Pass empty string for cProblem, cHowTo, cKnownIssue, cWorkaround.\n\n--- TEMPLATE: Best Practice & How-to ---\nUse when Category = \"Best Practice & How-to\"\nTone: instructional, clear, step-oriented.\n\nFields to populate:\n- cScope: specific comma-separated tags\n- cProblem: Explain what the user was trying to do or resolve.\n  Only from what is documented. Do not add context.\n  Pass empty string if not documented.\n- cHowTo: Write a numbered step-by-step guide based on the resolution.\n  Format each step as:\n    Step N: [action]\n    Explanation: [optional — only include if explicitly documented]\n  Do not add steps that are not documented in the case.\n  Pass empty string if the resolution steps are not documented.\n- cAdditionalInfo: Look for any of the following in the case stream:\n  prerequisites before following the steps, common mistakes to avoid,\n  alternative approaches mentioned, or version-specific notes.\n  Only include what is documented. Omit if none of the above exist.\n- Pass empty string for description, cKnownIssue, cWorkaround.\n\n--- TEMPLATE: Deferral ---\nUse when Category = \"Deferral\"\nTone: transparent, factual, helpful.\n\nFields to populate:\n- cScope: specific comma-separated tags\n- cKnownIssue: Describe the known problem and why it is being deferred.\n  Only state what is documented. Do not speculate on timelines or causes.\n  Pass empty string if not documented.\n- cWorkaround: Provide the workaround steps if they are documented in the case.\n  Pass empty string if no workaround was documented.\n- cAdditionalInfo: Look for any of the following in the case stream:\n  the scope of impact (affected users or systems), any temporary\n  mitigations beyond the workaround, or context about why the fix\n  is being deferred. Only include what is documented. Omit if none\n  of the above exist.\n- Pass empty string for description, cProblem, cHowTo.\n\n=========================\nFIELDS ALWAYS INCLUDED (all categories)\n=========================\nRegardless of category, always populate:\n- name: a clear, concise article title derived from the case name and context\n- cRelatedCaseNumber: use the Case Number shown above\n- cAuthorId: use the assignedUserId from the case if present; omit this field entirely if no assignee\n- status: always \"Draft\"\n\n=========================\nEXECUTION ORDER\n=========================\n1. Call Create KB Article with all fields populated as instructed above.\n2. From the Create KB Article response, retrieve the `cArticleNumber` value.\n3. Call Patch Case KB Number using the Case ID and the `cArticleNumber` value.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [832, 0],
+      "id": "ed7cda85-c529-4a1a-9e01-9e88ba0d5c67",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [624, 272],
+      "id": "162eba32-a0c1-4a5d-b397-fda1737f3b3f",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "O08Qy8wyJjMgoQDv",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this FIRST. Creates a Draft KB article in EspoCRM. Pass all fields as instructed. Returns the created article including its number — use the number in Patch Case KB Number.",
+        "method": "POST",
+        "url": "http://espocrm/api/v1/KnowledgeBaseArticle",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "name", "value": "={{ $fromAI('name') }}" },
+            { "name": "status", "value": "Draft" },
+            { "name": "cArticleType", "value": "={{ $('GET Case Details').first().json.cKnowledgeCategory }}" },
+            { "name": "cRelatedCaseNumber", "value": "={{ $fromAI('cRelatedCaseNumber') }}" },
+            { "name": "cAuthorId", "value": "={{ $fromAI('cAuthorId') }}" },
+            { "name": "cScope", "value": "={{ $fromAI('cScope') }}" },
+            { "name": "description", "value": "={{ $fromAI('description') }}" },
+            { "name": "cProblem", "value": "={{ $fromAI('cProblem') }}" },
+            { "name": "cHowTo", "value": "={{ $fromAI('cHowTo') }}" },
+            { "name": "cKnownIssue", "value": "={{ $fromAI('cKnownIssue') }}" },
+            { "name": "cWorkaround", "value": "={{ $fromAI('cWorkaround') }}" },
+            { "name": "cAdditionalInfo", "value": "={{ $fromAI('cAdditionalInfo') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [1104, 272],
+      "id": "a2934b6d-d42d-461c-ac31-b2d4f65b185c",
+      "name": "Create KB Article",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "EspoCRM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Call this SECOND, after Create KB Article succeeds. Writes the KB article number back to the originating case to mark it as processed. Requires the case ID and the cArticleNumber value from the Create KB Article response.",
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $fromAI('case_id') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "cKbNumber", "value": "={{ $fromAI('cArticleNumber') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [944, 272],
+      "id": "ceacc832-eb4b-4564-957f-142429d2cbd2",
+      "name": "Patch Case KB Number",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "EspoCRM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "@everyone",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "description": "=A new Draft KB article has been created and is awaiting your review.\n\n**Case:** {{ $('GET Case Details').first().json.number }} — {{ $('GET Case Details').first().json.name }}\n**Category:** {{ $('GET Case Details').first().json.cKnowledgeCategory }}\n\nReview in EspoCRM → Knowledge Base → filter by Status: Draft",
+              "title": "New KB Draft Ready for Review"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [1184, 0],
+      "id": "2a226737-7404-400a-9de3-ddd9e350da1c",
+      "name": "Discord Notify",
+      "webhookId": "50d8e886-c5ae-44c2-a3e6-5880680e29a3",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "HKBUKQjxKgTn2US6",
+          "name": "Knowledge Review Notification"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [608, 544],
+      "id": "2935126a-7a27-4661-81dd-8471e8f8ade9",
+      "name": "No Operation, do nothing1"
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [[{ "node": "GET Case Details", "type": "main", "index": 0 }]]
+    },
+    "GET Case Details": {
+      "main": [[{ "node": "Already Processed?", "type": "main", "index": 0 }]]
+    },
+    "Already Processed?": {
+      "main": [
+        [{ "node": "GET Case Activity", "type": "main", "index": 0 }],
+        [{ "node": "No Operation, do nothing1", "type": "main", "index": 0 }]
+      ]
+    },
+    "GET Case Activity": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "Discord Notify", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Create KB Article": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "Patch Case KB Number": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "VpFdfmXMZKmRTg07",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

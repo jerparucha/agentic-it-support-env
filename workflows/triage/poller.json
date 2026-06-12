@@ -1,0 +1,144 @@
+{
+  "id": "VNDR3TTUDP8yfSHq",
+  "name": "Triage Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [-288, -48],
+      "id": "b8d2c6d6-31fc-4268-8f51-2536a1b04fb6",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "=http://espocrm/api/v1/Case?where[0][type]=equals&where[0][attribute]=cTriageStatus&where[0][value]=Not Triaged",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "where[0][type]", "value": "equals" },
+            { "name": "where[0][attribute]", "value": "cTriageStatus" },
+            { "name": "where[0][value]", "value": "Not Triaged" },
+            { "name": "maxSize", "value": "5" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [-96, -48],
+      "id": "8221484c-7589-4405-9088-dad0f2cb537c",
+      "name": "HTTP Request2",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "list",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [112, -48],
+      "id": "62df9232-6a05-4dec-bbed-9f9628a600dc",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "=cTriageStatus", "value": "Triaging" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [368, -48],
+      "id": "74934d7e-2468-4f2d-9a5f-675a054b4785",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "LLZebxoLg5WE46XE",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "pZexuclW6gVQwP7x",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/pZexuclW6gVQwP7x",
+          "cachedResultName": "Triage Agent"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [656, -48],
+      "id": "b3836250-5c7f-4855-bcd7-abeb34fe8d22",
+      "name": "Call 'Triage Agent'"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "HTTP Request2", "type": "main", "index": 0 }]]
+    },
+    "HTTP Request2": {
+      "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]]
+    },
+    "Split Out": {
+      "main": [[{ "node": "HTTP Request", "type": "main", "index": 0 }]]
+    },
+    "HTTP Request": {
+      "main": [[{ "node": "Call 'Triage Agent'", "type": "main", "index": 0 }]]
+    },
+    "Call 'Triage Agent'": {
+      "main": [[]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "htvGGQUhsTSKbgKh",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "active": true
+}

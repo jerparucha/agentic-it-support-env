@@ -1,0 +1,164 @@
+{
+  "id": "QQcvdjSDK5yZJgsW",
+  "name": "SLA Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "minutes", "minutesInterval": 15 } ] }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [0, 0],
+      "id": "7d3e6906-081f-478b-8ba2-21717a932cda",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://espocrm/api/v1/Case",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "where[0][type]", "value": "notIn" },
+            { "name": "where[0][attribute]", "value": "status" },
+            { "name": "where[0][value][0]", "value": "Closed" },
+            { "name": "where[0][value][1]", "value": "Rejected" },
+            { "name": "where[0][value][2]", "value": "Duplicate" },
+            { "name": "where[0][value][3]", "value": "Pending Customer" },
+            { "name": "where[0][value][4]", "value": "Resolved" },
+            { "name": "where[1][type]", "value": "notIn" },
+            { "name": "where[1][attribute]", "value": "cSlaStage" },
+            { "name": "where[1][value][0]", "value": "Breached" },
+            { "name": "maxSize", "value": "5" },
+            { "name": "select", "value": "id,number,name,description,priority,status,createdAt,cSlaStage" },
+            { "name": "orderBy", "value": "priority" },
+            { "name": "order", "value": "desc" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "6ea89582-89ba-49cc-b001-207cc5e69602",
+      "name": "GET Cases",
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": { "fieldToSplitOut": "list", "options": {} },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [416, 0],
+      "id": "97a4909d-b560-4764-beaf-874989a402e2",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "jsCode": "const targets = { Urgent: 4, High: 8, Normal: 24, Low: 72 };\nconst rank    = { Urgent: 4, High: 3, Normal: 2, Low: 1 }; // severity sort\nconst WARN_PCT = 0.75;\nconst now = Date.now();\nconst out = [];\n\nfor (const item of $input.all()) {\n  const c = item.json;\n  const created  = new Date(c.createdAt.replace(' ', 'T') + 'Z').getTime();\n  const targetH  = targets[c.priority] ?? 24;\n  const elapsedH = (now - created) / 3600000;\n  const pct      = elapsedH / targetH;\n  const stage    = c.cSlaStage || 'None';\n\n  let action = null;\n  if (pct >= 1.0 && stage !== 'Breached') action = 'breach';\n  else if (pct >= WARN_PCT && stage === 'None') action = 'warn';\n  if (!action) continue;\n\n  out.push({ json: {\n    ...c, action, targetH,\n    elapsedH: Math.round(elapsedH * 10) / 10,\n  }});\n}\n\n// severity order: Urgent first\nout.sort((a, b) => (rank[b.json.priority] ?? 0) - (rank[a.json.priority] ?? 0));\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [624, 0],
+      "id": "80c4656e-6eaf-4247-b94d-34808e163076",
+      "name": "Check SLA"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+                "conditions": [ { "leftValue": "={{ $json.action }}", "rightValue": "warn", "operator": { "type": "string", "operation": "equals" }, "id": "f9a2b7b7-5f5e-4191-8094-f2181542225a" } ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+                "conditions": [ { "id": "e3ab33b8-bad1-4071-8a48-d1d43b860d23", "leftValue": "={{ $json.action }}", "rightValue": "breach", "operator": { "type": "string", "operation": "equals" } } ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [832, 0],
+      "id": "2cf692eb-08c5-43c1-9e6a-9c14da8fb41a",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $('Switch').item.json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": { "parameters": [ { "name": "=cSlaStage", "value": "Warned" } ] },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1056, -160],
+      "id": "6ad16d22-58b8-43e7-a786-0a9aba88e038",
+      "name": "Set to Warned",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://espocrm/api/v1/Case/{{ $('Switch').item.json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "bodyParameters": { "parameters": [ { "name": "=cSlaStage", "value": "Breached" } ] },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1040, 224],
+      "id": "94f9d4b9-372c-41fe-b91f-b0c69db49a5e",
+      "name": "Set to Breached",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "Custom Auth account" } }
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "value": "dIhCURZJz4g2UZkt", "mode": "list", "cachedResultName": "SLA Agent" },
+        "workflowInputs": { "mappingMode": "defineBelow", "value": {}, "matchingColumns": [], "schema": [], "attemptToConvertTypes": false, "convertFieldsToString": true },
+        "mode": "each",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [1264, 48],
+      "id": "6c946075-4867-4ac5-901a-ee6fa23491ca",
+      "name": "Call 'SLA Agent'"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": { "main": [[{ "node": "GET Cases", "type": "main", "index": 0 }]] },
+    "GET Cases": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
+    "Split Out": { "main": [[{ "node": "Check SLA", "type": "main", "index": 0 }]] },
+    "Check SLA": { "main": [[{ "node": "Switch", "type": "main", "index": 0 }]] },
+    "Switch": { "main": [[{ "node": "Set to Warned", "type": "main", "index": 0 }], [{ "node": "Set to Breached", "type": "main", "index": 0 }]] },
+    "Set to Warned": { "main": [[{ "node": "Call 'SLA Agent'", "type": "main", "index": 0 }]] },
+    "Set to Breached": { "main": [[{ "node": "Call 'SLA Agent'", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "htvGGQUhsTSKbgKh",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "active": true
+}

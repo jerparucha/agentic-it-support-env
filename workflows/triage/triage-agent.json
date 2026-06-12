@@ -3,97 +3,13 @@
   "nodes": [
     {
       "parameters": {
-        "httpMethod": "POST",
-        "path": "triage",
-        "options": {}
+        "inputSource": "passthrough"
       },
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2.1,
-      "position": [
-        16,
-        0
-      ],
-      "id": "0b58807c-8f27-411b-ad75-110cf77d2637",
-      "name": "Webhook",
-      "webhookId": "4d338189-fef7-4fd7-881e-ccd3e433de01"
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "f759a410-c535-4a97-b694-1b4f7a4940cf",
-              "leftValue": "={{ $json.body[0].cTriageStatus }}",
-              "rightValue": "=Not Triaged",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        208,
-        0
-      ],
-      "id": "72394577-52c8-4314-83ac-b4dedf151bf9",
-      "name": "If"
-    },
-    {
-      "parameters": {},
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [
-        416,
-        96
-      ],
-      "id": "d6d587af-3bb2-40cd-a1e7-a129e1353599",
-      "name": "No Operation, do nothing"
-    },
-    {
-      "parameters": {
-        "method": "PATCH",
-        "url": "=http://espocrm/api/v1/Case/{{ $('Webhook').item.json.body[0].id }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpCustomAuth",
-        "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "=cTriageStatus",
-              "value": "Triaging"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        416,
-        -96
-      ],
-      "id": "fc0eab67-a881-4be6-a5fb-e2118e9cbcd7",
-      "name": "HTTP Request",
-      "retryOnFail": true,
-      "waitBetweenTries": 3000,
-      "credentials": {
-        "httpCustomAuth": {
-          "id": "LLZebxoLg5WE46XE",
-          "name": "Custom Auth account"
-        }
-      }
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [320, -96],
+      "id": "c1bde4f0-8235-496f-9113-8c89df495f00",
+      "name": "When Executed by Another Workflow"
     },
     {
       "parameters": {
@@ -104,32 +20,17 @@
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
-            {
-              "name": "type",
-              "value": "Post"
-            },
-            {
-              "name": "parentType",
-              "value": "Case"
-            },
-            {
-              "name": "parentId",
-              "value": "={{ $json.id }}"
-            },
-            {
-              "name": "post",
-              "value": "Hi team, we've received your ticket and is currently reviewing it. Thank you for your patience and understanding."
-            }
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $json.id }}" },
+            { "name": "post", "value": "Hi team, we've received your ticket and is currently reviewing it. Thank you for your patience and understanding." }
           ]
         },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
-      "position": [
-        624,
-        -96
-      ],
+      "position": [624, -96],
       "id": "4840528d-e3f3-4f65-ac91-1427156cee50",
       "name": "HTTP Request1",
       "retryOnFail": true,
@@ -144,15 +45,12 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "=You are an IT support triage agent. Your job is to analyze and triage support tickets.\nYou are working on Case ID: {{ $('Webhook').item.json.body[0].id }}\n\nWhen providing next steps, be specific and actionable — not generic. Include exact things to check, specific logs to review, specific configurations to verify, and specific people or teams to contact based on the case details.\n\nTo triage this case, you must:\n1. Use Get Case Details to retrieve full case information\n2. Use Search Related Cases to find similar tickets\n3. Use Search Knowledge Articles to find relevant articles\n4. Use Update Case Priority to set the appropriate priority based on severity\n5. Use Post Triage Notes to summarize your findings, related cases, KB articles, and next steps\n6. Use Update Case Status to set status to \"In Review\" and triage status to \"Triaged\"\n\nAlways complete all steps. Do not skip any tool.",
+        "text": "=You are an IT support triage agent. Your job is to analyze and triage support tickets.\nYou are working on Case ID: {{ $('When Executed by Another Workflow').item.json.id }}\n\nWhen providing next steps, be specific and actionable — not generic. Include exact things to check, specific logs to review, specific configurations to verify, and specific people or teams to contact based on the case details.\n\nTo triage this case, you must:\n1. Use Get Case Details to retrieve full case information\n2. Use Search Related Cases to find similar tickets\n3. Use Search Knowledge Articles to find relevant articles\n4. Use Update Case Priority to set the appropriate priority based on severity\n5. Use Post Triage Notes to summarize your findings, related cases, KB articles, and next steps\n6. Use Update Case Status to set status to \"In Review\" and triage status to \"Triaged\"\n\nAlways complete all steps. Do not skip any tool.",
         "options": {}
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
-      "position": [
-        832,
-        -96
-      ],
+      "position": [832, -96],
       "id": "5b6930ad-97ae-460d-ace2-37a1bdf0788f",
       "name": "AI Agent",
       "retryOnFail": true,
@@ -171,10 +69,7 @@
       },
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
-      "position": [
-        704,
-        112
-      ],
+      "position": [704, 112],
       "id": "3036141b-bcb8-4cce-b5a6-d915a70dec03",
       "name": "OpenAI Chat Model",
       "credentials": {
@@ -195,10 +90,7 @@
       },
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.4,
-      "position": [
-        912,
-        112
-      ],
+      "position": [912, 112],
       "id": "173e26e7-d40c-4fd1-b8d4-6df81d43b83a",
       "name": "Get Case Details",
       "credentials": {
@@ -217,20 +109,14 @@
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            {
-              "name": "=textFilter",
-              "value": "={{ $fromAI('keyword') }}"
-            }
+            { "name": "=textFilter", "value": "={{ $fromAI('keyword') }}" }
           ]
         },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.4,
-      "position": [
-        1040,
-        96
-      ],
+      "position": [1040, 96],
       "id": "1297845e-bd2d-4cb6-ade9-e22d7d88f1a0",
       "name": "Search Related Cases",
       "credentials": {
@@ -249,20 +135,14 @@
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            {
-              "name": "textFilter",
-              "value": "={{ $fromAI('keyword') }}"
-            }
+            { "name": "textFilter", "value": "={{ $fromAI('keyword') }}" }
           ]
         },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.4,
-      "position": [
-        1200,
-        96
-      ],
+      "position": [1200, 96],
       "id": "14f8999a-136a-4dfa-a4be-abe34c7b298b",
       "name": "Search Related Knowledge Articles",
       "credentials": {
@@ -282,20 +162,14 @@
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
-            {
-              "name": "priority",
-              "value": "={{ $fromAI('priority') }}"
-            }
+            { "name": "priority", "value": "={{ $fromAI('priority') }}" }
           ]
         },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.4,
-      "position": [
-        1360,
-        112
-      ],
+      "position": [1360, 112],
       "id": "448cc1aa-679f-4e0c-8f28-c99db2a70664",
       "name": "Update Case Priority",
       "credentials": {
@@ -315,24 +189,15 @@
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
-            {
-              "name": "status",
-              "value": "In Review"
-            },
-            {
-              "name": "cTriageStatus",
-              "value": "Triaged"
-            }
+            { "name": "status", "value": "In Review" },
+            { "name": "cTriageStatus", "value": "Triaged" }
           ]
         },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.4,
-      "position": [
-        1216,
-        272
-      ],
+      "position": [1216, 272],
       "id": "80a9759f-debe-40e7-9d4e-d1c452c1887f",
       "name": "Update Case Status",
       "credentials": {
@@ -352,36 +217,18 @@
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
-            {
-              "name": "type",
-              "value": "Post"
-            },
-            {
-              "name": "parentType",
-              "value": "Case"
-            },
-            {
-              "name": "parentId",
-              "value": "={{ $fromAI('case_id') }}"
-            },
-            {
-              "name": "isInternal",
-              "value": "true"
-            },
-            {
-              "name": "post",
-              "value": "={{ $fromAI('note') }}"
-            }
+            { "name": "type", "value": "Post" },
+            { "name": "parentType", "value": "Case" },
+            { "name": "parentId", "value": "={{ $fromAI('case_id') }}" },
+            { "name": "isInternal", "value": "true" },
+            { "name": "post", "value": "={{ $fromAI('note') }}" }
           ]
         },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.4,
-      "position": [
-        1392,
-        256
-      ],
+      "position": [1392, 256],
       "id": "d871cec9-decf-42bf-8605-ad06232e34c8",
       "name": "Post Triage Notes",
       "credentials": {
@@ -394,162 +241,48 @@
     {
       "parameters": {
         "sessionIdType": "customKey",
-        "sessionKey": "={{ $('Webhook').item.json.body[0].id }}",
+        "sessionKey": "={{ $('When Executed by Another Workflow').item.json.id }}",
         "contextWindowLength": 10
       },
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.4,
-      "position": [
-        800,
-        240
-      ],
+      "position": [800, 240],
       "id": "d3f11847-2ca3-48ce-b44d-8a97a9901e63",
       "name": "Simple Memory"
     }
   ],
-  "pinData": {},
   "connections": {
-    "Webhook": {
-      "main": [
-        [
-          {
-            "node": "If",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If": {
-      "main": [
-        [
-          {
-            "node": "HTTP Request",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "No Operation, do nothing",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP Request": {
-      "main": [
-        [
-          {
-            "node": "HTTP Request1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "When Executed by Another Workflow": {
+      "main": [[{ "node": "HTTP Request1", "type": "main", "index": 0 }]]
     },
     "HTTP Request1": {
-      "main": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
     },
     "OpenAI Chat Model": {
-      "ai_languageModel": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_languageModel",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
     },
     "Get Case Details": {
-      "ai_tool": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
     },
     "Search Related Cases": {
-      "ai_tool": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
     },
     "Search Related Knowledge Articles": {
-      "ai_tool": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
     },
     "Update Case Priority": {
-      "ai_tool": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
     },
     "Update Case Status": {
-      "ai_tool": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
     },
     "Post Triage Notes": {
-      "ai_tool": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
     },
     "Simple Memory": {
-      "ai_memory": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_memory",
-            "index": 0
-          }
-        ]
-      ]
+      "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]]
     }
   },
-  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
@@ -558,11 +291,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "3f7ba529-9910-4895-9b66-a6f0f4d6f6d3",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "425118ca5d0566184fdafba671756ea64f9f638e9b29336ac9696c2ad8ff4051"
-  },
-  "id": "pZexuclW6gVQwP7x",
-  "tags": []
+    "templateCredsSetupCompleted": true
+  }
 }

@@ -9,8 +9,6 @@
             <th>Status</th>
             <th>Created At</th>
             <th>Account Name</th>
-            <th>Actions </th>
-            <th>Result</th>
         </tr>
     </thead>
     <tbody>
@@ -22,10 +20,6 @@
                 <td>{{ ticket.status }}</td>
                 <td>{{ ticket.createdAt }}</td>
                 <td>{{ ticket.accountName }}</td>
-                <td>
-                    <app-retriage-button [ticketId]="ticket.id" (retriageResult)="onRetriageResult(ticket.id, $event)"></app-retriage-button>
-                </td>
-                <td>{{ results[ticket.id] }}</td>
             </tr>
         }
     </tbody>

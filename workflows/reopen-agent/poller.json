@@ -1,0 +1,91 @@
+{
+  "name": "Reopen Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "minutes", "minutesInterval": 10 } ] }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [0, 0],
+      "id": "d4444cf1-b882-480d-8536-7a738ba3c1ad",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://espocrm/api/v1/Case",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "where[0][type]", "value": "equals" },
+            { "name": "where[0][attribute]", "value": "status" },
+            { "name": "where[0][value]", "value": "Resolved" },
+            { "name": "select", "value": "id,number,name,status,cResolvedAt" },
+            { "name": "maxSize", "value": "5" },
+            { "name": "orderBy", "value": "cResolvedAt" },
+            { "name": "order", "value": "asc" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 0],
+      "id": "0325ba9d-1280-47f7-b64e-05a9b36ae1c8",
+      "name": "GET Cases",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": { "httpCustomAuth": { "id": "LLZebxoLg5WE46XE", "name": "EspoCRM" } }
+    },
+    {
+      "parameters": { "fieldToSplitOut": "=list", "options": {} },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [416, 0],
+      "id": "fb41e653-78d9-4ade-851d-e9dff72cda4b",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "8RrirgX9pfXpUZgJ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/8RrirgX9pfXpUZgJ",
+          "cachedResultName": "Reopen Agent"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [624, 0],
+      "id": "d491978d-0252-4d4e-9dc2-721e175a25dd",
+      "name": "Call 'Reopen Agent'"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": { "main": [[{ "node": "GET Cases", "type": "main", "index": 0 }]] },
+    "GET Cases": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
+    "Split Out": { "main": [[{ "node": "Call 'Reopen Agent'", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "htvGGQUhsTSKbgKh",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "active": true
+}
